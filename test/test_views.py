@@ -1,7 +1,6 @@
 import unittest
 from xml.etree import ElementTree as ET
 from hello_world import app
-from hello_world.formater import SUPPORTED
 
 
 class FlaskrTestCase(unittest.TestCase):
@@ -10,9 +9,11 @@ class FlaskrTestCase(unittest.TestCase):
         self.app = app.test_client()
 
     def test_outputs(self):
-        rv = self.app.get('/outputs')
-        s = str(rv.data)
-        ','.join(SUPPORTED) in s
+        response = self.app.get('/outputs')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.text.split(', '), [
+            'plain', 'plain_uppercase', 'plain_lowercase', 'json', 'xml'
+        ])
 
     def test_default_json(self):
         response = self.app.get('/?output=json')
