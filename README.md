@@ -24,7 +24,10 @@ curl --fail 'http://127.0.0.1:5000/'
 curl --fail 'http://127.0.0.1:5000/outputs'
 curl --fail 'http://127.0.0.1:5000/?output=json'
 curl --fail 'http://127.0.0.1:5000/?output=xml'
+curl --fail 'http://127.0.0.1:5000/?name=apolonia&output=json'
 ```
+
+Parametr `name` zmienia imię w pojedynczej odpowiedzi. Jeśli go pominiesz lub podasz pustą wartość, serwer użyje imienia Alan. Parametr `output` przyjmuje wartości `plain`, `plain_uppercase`, `plain_lowercase`, `json` i `xml`. Domyślnie serwer zwraca zwykły tekst.
 
 Serwer zatrzymasz skrótem Ctrl+C. Polecenie `deactivate` wyłączy środowisko wirtualne.
 
