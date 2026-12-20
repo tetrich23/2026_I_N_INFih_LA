@@ -1,7 +1,7 @@
 from hello_world import app
 from hello_world.formater import get_formatted
-from hello_world.formater import SUPPORTED, PLAIN
-from flask import request
+from hello_world.formater import SUPPORTED, PLAIN, XML
+from flask import Response, request
 
 moje_imie = "Alan"
 msg = "Hello World!"
@@ -9,11 +9,11 @@ msg = "Hello World!"
 
 @app.route('/')
 def index():
-    output = request.args.get('output')
-    if not output:
-        output = PLAIN
-    return get_formatted(msg, moje_imie,
-                         output.lower())
+    output = (request.args.get("output") or PLAIN).lower()
+    body = get_formatted(msg, moje_imie, output)
+    if output == XML:
+        return Response(body, mimetype="application/xml")
+    return body
 
 
 @app.route('/outputs')

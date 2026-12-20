@@ -23,6 +23,7 @@ Zostaw serwer w pierwszym oknie i otwórz drugie okno terminala.
 curl --fail 'http://127.0.0.1:5000/'
 curl --fail 'http://127.0.0.1:5000/outputs'
 curl --fail 'http://127.0.0.1:5000/?output=json'
+curl --fail 'http://127.0.0.1:5000/?output=xml'
 ```
 
 Serwer zatrzymasz skrótem Ctrl+C. Polecenie `deactivate` wyłączy środowisko wirtualne.
