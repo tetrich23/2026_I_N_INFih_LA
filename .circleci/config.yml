@@ -11,6 +11,69 @@ jobs:
       - run: make test
       - run: make docker_build
 
+  deploy:
+    docker:
+      - image: cimg/azure:2026.07
+    environment:
+      APP_NAME: hello-world-printer
+    steps:
+      - checkout
+      - run:
+          name: Logowanie do Azure przez OIDC
+          command: |
+            set +x
+            set -euo pipefail
+            : "${AZURE_CLIENT_ID:?Brak AZURE_CLIENT_ID w kontekście azure}"
+            : "${AZURE_TENANT_ID:?Brak AZURE_TENANT_ID w kontekście azure}"
+            : "${AZURE_SUBSCRIPTION_ID:?Brak AZURE_SUBSCRIPTION_ID w kontekście azure}"
+            token="$(circleci run oidc get --v3 --aud 'api://AzureADTokenExchange')"
+            test -n "$token"
+            az login --service-principal --username "$AZURE_CLIENT_ID" \
+              --tenant "$AZURE_TENANT_ID" --federated-token "$token" --output none
+            unset token
+            az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+      - run:
+          name: Wdrożenie obrazu do Azure Container Apps
+          command: |
+            set -euo pipefail
+            group="${AZURE_RESOURCE_GROUP:-hello-rg}"
+            image="docker.io/tetrich23/hello-world-printer:${CIRCLE_SHA1}"
+            app=(--name "$APP_NAME" --resource-group "$group")
+            revision="$(az containerapp update "${app[@]}" --image "$image" \
+              --query properties.latestRevisionName --output tsv)"
+            test -n "$revision"
+            for attempt in {1..30}; do
+              ready="$(az containerapp show "${app[@]}" \
+                --query properties.latestReadyRevisionName --output tsv)"
+              if [[ "$ready" == "$revision" ]]; then
+                echo "Gotowa rewizja: $revision"
+                exit 0
+              fi
+              echo "Oczekiwanie na rewizję $revision ($attempt/30)"
+              sleep 10
+            done
+            echo "Rewizja $revision nie osiągnęła gotowości." >&2
+            exit 1
+      - run:
+          name: Test HTTPS
+          command: |
+            set -euo pipefail
+            host="$(az containerapp show --name "$APP_NAME" \
+              --resource-group "${AZURE_RESOURCE_GROUP:-hello-rg}" \
+              --query properties.configuration.ingress.fqdn --output tsv)"
+            test -n "$host"
+            for attempt in {1..6}; do
+              if code="$(curl -sS --connect-timeout 5 --max-time 20 \
+                  -o /dev/null -w '%{http_code}' "https://$host/")" && [[ "$code" == 200 ]]; then
+                echo "HTTP 200 https://$host/"
+                exit 0
+              fi
+              echo "Próba $attempt/6, kod HTTP: $code"
+              sleep 5
+            done
+            echo "Aplikacja nie zwróciła HTTP 200." >&2
+            exit 1
+
 workflows:
   basic:
     jobs:
@@ -26,3 +89,17 @@ workflows:
               only: master
           post-steps:
             - run: make docker_push
+            - run:
+                name: Publikacja obrazu z tagiem commita
+                command: |
+                  set -euo pipefail
+                  image="tetrich23/hello-world-printer:${CIRCLE_SHA1}"
+                  docker tag hello-world-printer:latest "$image"
+                  docker push "$image"
+      - deploy:
+          requires:
+            - build-and-publish
+          context: azure
+          filters:
+            branches:
+              only: master
