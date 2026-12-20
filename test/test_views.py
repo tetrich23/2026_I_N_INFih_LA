@@ -14,9 +14,31 @@ class FlaskrTestCase(unittest.TestCase):
         s = str(rv.data)
         ','.join(SUPPORTED) in s
 
-    def test_msg_with_output(self):
-        rv = self.app.get('/?output=json')
-        self.assertEqual(b'{ "imie":"Alan", "msg":"Hello World!"}', rv.data)
+    def test_default_json(self):
+        response = self.app.get('/?output=json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(),
+                         {'imie': 'Alan', 'msg': 'Hello World!'})
+
+    def test_custom_json_name(self):
+        response = self.app.get('/?name=apolonia&output=json')
+        self.assertEqual(response.get_json(),
+                         {'imie': 'apolonia', 'msg': 'Hello World!'})
+
+    def test_name_is_per_request(self):
+        self.assertEqual(self.app.get('/?name=Ola').text, 'Ola Hello World!')
+        self.assertEqual(self.app.get('/').text, 'Alan Hello World!')
+        self.assertEqual(self.app.get('/?name=').text, 'Alan Hello World!')
+
+    def test_custom_xml_name(self):
+        response = self.app.get('/', query_string={'name': 'Łuk & <A>',
+                                                   'output': 'xml'})
+        self.assertEqual(ET.fromstring(response.data).findtext('name'),
+                         'Łuk & <A>')
+
+    def test_xml_control_character(self):
+        response = self.app.get('/?name=A%00B&output=xml')
+        self.assertEqual(response.status_code, 400)
 
     def test_xml(self):
         response = self.app.get('/?output=xml')

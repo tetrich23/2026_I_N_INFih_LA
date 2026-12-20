@@ -1,3 +1,4 @@
+import json
 from xml.etree import ElementTree as ET
 
 PLAIN = "plain"
@@ -25,8 +26,7 @@ def get_formatted(msg, imie, format):
 
 
 def format_to_json(msg, imie):
-    return ('{ "imie":"' + imie + '", "msg":"' +
-            msg + '"}')
+    return json.dumps({"imie": imie, "msg": msg}, ensure_ascii=False)
 
 
 def plain_text(msg, imie):
