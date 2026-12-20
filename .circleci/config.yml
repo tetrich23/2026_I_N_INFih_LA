@@ -1,4 +1,3 @@
-
 version: 2.1
 
 jobs:
@@ -15,4 +14,15 @@ jobs:
 workflows:
   basic:
     jobs:
-      - build-and-test
+      - build-and-test:
+          filters:
+            branches:
+              ignore: master
+      - build-and-test:
+          name: build-and-publish
+          context: dockerhub
+          filters:
+            branches:
+              only: master
+          post-steps:
+            - run: make docker_push

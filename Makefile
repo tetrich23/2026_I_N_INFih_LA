@@ -21,3 +21,12 @@ docker_run: docker_build
 		--name hello-world-printer-dev \
 		-p 5000:5000 \
 		-d hello-world-printer
+
+.PHONY: docker_build docker_run docker_push
+TAG ?= $(TAGNAME)
+
+docker_push:
+	@test -n "$$USERNAME" && test -n "$$DOCKER_PASSWORD" && test -n "$(TAG)" || { echo "Brak zmiennych Docker Hub"; exit 1; }
+	@printf '%s\n' "$$DOCKER_PASSWORD" | docker login -u "$$USERNAME" --password-stdin
+	docker tag hello-world-printer:latest "$(TAG)"
+	docker push "$(TAG)"
