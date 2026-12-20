@@ -30,3 +30,7 @@ docker_push:
 	@printf '%s\n' "$$DOCKER_PASSWORD" | docker login -u "$$USERNAME" --password-stdin
 	docker tag hello-world-printer:latest "$(TAG)"
 	docker push "$(TAG)"
+
+.PHONY: test_smoke
+test_smoke:
+	curl --fail --show-error --silent --max-time 10 http://127.0.0.1:5000/

@@ -37,6 +37,7 @@ Wykonuj polecenia w głównym katalogu projektu. W każdym nowym terminalu aktyw
 | `make lint` | Sprawdza kod aplikacji i testów za pomocą Flake8. |
 | `make run` | Uruchamia lokalny serwer Flask na porcie 5000. |
 | `make test` | Uruchamia testy za pomocą pytest. |
+| `make test_smoke` | Sprawdza, czy działający serwer odpowiada na żądanie do `/`. |
 | `make docker_build` | Buduje obraz `hello-world-printer` na podstawie Dockerfile. |
 | `make docker_run` | Buduje obraz i uruchamia kontener `hello-world-printer-dev` na porcie 5000. |
 | `make docker_push` | Publikuje zbudowany obraz w Docker Hub. |
