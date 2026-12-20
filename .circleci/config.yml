@@ -19,6 +19,13 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Obsługa Azure Container Apps Express
+          command: |
+            set -euo pipefail
+            az version --query '"azure-cli"' --output tsv
+            az extension add --name containerapp --upgrade --allow-preview true
+            az extension show --name containerapp --query version --output tsv
+      - run:
           name: Logowanie do Azure przez OIDC
           command: |
             set +x
@@ -32,6 +39,23 @@ jobs:
               --tenant "$AZURE_TENANT_ID" --federated-token "$token" --output none
             unset token
             az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+      - run:
+          name: Sprawdzenie dostępu do aplikacji
+          command: |
+            set -euo pipefail
+            group="${AZURE_RESOURCE_GROUP:-hello-rg}"
+            sub="$(az account show --query id --output tsv)"
+            test -n "$sub"
+            echo "Subskrypcja: $(az account show --query name --output tsv)"
+            echo "Grupa: $group, aplikacja: $APP_NAME"
+            # Odczyt bezpośrednio z Azure Resource Manager zachowuje kod błędu usługi.
+            url="https://management.azure.com/subscriptions/$sub/resourceGroups/$group/providers/Microsoft.App/containerApps/$APP_NAME"
+            found="$(az rest --method get --url "$url?api-version=2026-07-01" --query name --output tsv)"
+            if [[ "$found" != "$APP_NAME" ]]; then
+              echo "Azure nie potwierdził nazwy aplikacji. Sprawdź subskrypcję i grupę zasobów." >&2
+              exit 1
+            fi
+            echo "Potwierdzono dostęp do odczytu aplikacji $found."
       - run:
           name: Wdrożenie obrazu do Azure Container Apps
           command: |
