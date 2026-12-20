@@ -9,6 +9,13 @@ jobs:
       - run: make deps
       - run: make lint
       - run: make test
+      - run:
+          name: Zapisanie wersji aplikacji w obrazie
+          command: |
+            set -euo pipefail
+            # Dockerfile kopiuje pakiet hello_world, a Flask udostępnia jego katalog static.
+            mkdir -p hello_world/static
+            printf '%s\n' "${CIRCLE_SHA1:?Brak identyfikatora commita}" > hello_world/static/build-sha.txt
       - run: make docker_build
 
   deploy:
@@ -63,39 +70,41 @@ jobs:
             group="${AZURE_RESOURCE_GROUP:-hello-rg}"
             image="docker.io/tetrich23/hello-world-printer:${CIRCLE_SHA1}"
             app=(--name "$APP_NAME" --resource-group "$group")
-            revision="$(az containerapp update "${app[@]}" --image "$image" \
-              --query properties.latestRevisionName --output tsv)"
-            test -n "$revision"
-            for attempt in {1..30}; do
-              ready="$(az containerapp show "${app[@]}" \
-                --query properties.latestReadyRevisionName --output tsv)"
-              if [[ "$ready" == "$revision" ]]; then
-                echo "Gotowa rewizja: $revision"
-                exit 0
-              fi
-              echo "Oczekiwanie na rewizję $revision ($attempt/30)"
-              sleep 10
-            done
-            echo "Rewizja $revision nie osiągnęła gotowości." >&2
-            exit 1
+            state="$(az containerapp update "${app[@]}" --image "$image" \
+              --query properties.provisioningState --output tsv --only-show-errors)"
+            echo "Obraz $image, stan wdrożenia: ${state:-nieznany}"
+            case "$state" in
+              Failed|Canceled|Cancelled|Deleting) exit 1 ;;
+            esac
       - run:
-          name: Test HTTPS
+          name: Test HTTPS i sprawdzenie wersji aplikacji
           command: |
             set -euo pipefail
-            host="$(az containerapp show --name "$APP_NAME" \
-              --resource-group "${AZURE_RESOURCE_GROUP:-hello-rg}" \
-              --query properties.configuration.ingress.fqdn --output tsv)"
-            test -n "$host"
-            for attempt in {1..6}; do
-              if code="$(curl -sS --connect-timeout 5 --max-time 20 \
-                  -o /dev/null -w '%{http_code}' "https://$host/")" && [[ "$code" == 200 ]]; then
-                echo "HTTP 200 https://$host/"
-                exit 0
+            app=(--name "$APP_NAME" --resource-group "${AZURE_RESOURCE_GROUP:-hello-rg}")
+            host="$(az containerapp show "${app[@]}" \
+              --query properties.configuration.ingress.fqdn --output tsv --only-show-errors)"
+            : "${host:?Azure nie zwrócił adresu HTTPS aplikacji}"
+            version_file="$(mktemp)"
+            trap 'rm -f "$version_file"' EXIT
+            http=(curl -sS --connect-timeout 5 --max-time 15 -w '%{http_code}')
+            # Podczas wdrożenia poprzedni obraz może nadal odpowiadać HTTP 200.
+            deadline=$((SECONDS + 300))
+            while (( SECONDS < deadline )); do
+              if code="$("${http[@]}" -o "$version_file" "https://$host/static/build-sha.txt?v=$CIRCLE_SHA1")" \
+                && [[ "$code" == 200 && "$(<"$version_file")" == "$CIRCLE_SHA1" ]]; then
+                if code="$("${http[@]}" -o /dev/null "https://$host/")" && [[ "$code" == 200 ]]; then
+                  echo "HTTP 200 https://$host/ — wdrożono $CIRCLE_SHA1"
+                  exit 0
+                fi
+                echo "Wersja poprawna, strona główna zwróciła HTTP ${code:-000}."
+              else
+                echo "Oczekiwanie na wersję $CIRCLE_SHA1 (HTTP ${code:-000})."
               fi
-              echo "Próba $attempt/6, kod HTTP: $code"
               sleep 5
             done
-            echo "Aplikacja nie zwróciła HTTP 200." >&2
+            echo "Nie potwierdzono wdrożenia $CIRCLE_SHA1 przez HTTPS." >&2
+            az containerapp show "${app[@]}" --only-show-errors --output json \
+              --query 'properties.{state:provisioningState,status:runningStatus,image:template.containers[0].image,revision:latestRevisionName,ready:latestReadyRevisionName}'
             exit 1
 
 workflows:
